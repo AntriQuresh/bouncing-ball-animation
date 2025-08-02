@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bouncing Ball Color Loop</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #f7f7f7;
+            cursor: pointer;
+        }
+        canvas {
+            display: block;
+            background-color: #000; /* Black background for better color visibility */
+        }
+    </style>
+</head>
+<body>
+    <canvas id="myCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('myCanvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const ballConfig = {
+            x: canvas.width / 2,
+            y: canvas.height / 3,
+            radius: 25,
+            dx: (Math.random() - 0.5) * 8,
+            dy: 1,
+            gravity: 0.4,
+            damping: 0.8,
+            jumpStrength: -12,
+            squashFactor: 0.7,
+            stretchFactor: 1.3,
+            squashDuration: 5,
+            isSquashing: 0,
+            // --- NEW: A specific list of 10 colors ---
+            colors: [
+                '#FF4136', // Red
+                '#FF851B', // Orange
+                '#FFDC00', // Yellow
+                '#2ECC40', // Green
+                '#0074D9', // Blue
+                '#B10DC9', // Purple
+                '#F012BE', // Fuchsia
+                '#7FDBFF', // Aqua
+                '#39CCCC', // Teal
+                '#3D9970'  // Sea Green
+            ],
+            // --- NEW: To track the current color in the sequence ---
+            currentColorIndex: 0
+        };
+
+        const textConfig = {
+            text: 'QURESH ANTRI',
+            font: 'bold 10vw Arial',
+            color: '#666'
+        };
+
+        const confettiConfig = {
+            count: 20,
+            size: 5,
+            maxSpeed: 4
+        };
+
+        let confettiParticles = [];
+
+        class Confetti {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = confettiConfig.size;
+                this.speedX = (Math.random() - 0.5) * confettiConfig.maxSpeed * 2;
+                this.speedY = -Math.random() * confettiConfig.maxSpeed;
+                this.gravity = 0.1;
+                this.alpha = 1;
+                this.fadeSpeed = 0.02;
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.speedY += this.gravity;
+                this.alpha -= this.fadeSpeed;
+            }
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.fillRect(this.x, this.y, this.size, this.size);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        class Ball {
+            constructor(config) {
+                this.x = config.x;
+                this.y = config.y;
+                this.radius = config.radius;
+                this.dx = config.dx;
+                this.dy = config.dy;
+                this.gravity = config.gravity;
+                this.damping = config.damping;
+                this.jumpStrength = config.jumpStrength;
+                this.squashFactor = config.squashFactor;
+                this.stretchFactor = config.stretchFactor;
+                this.squashDuration = config.squashDuration;
+                this.isSquashing = config.isSquashing;
+                this.width = config.radius * 2;
+                this.height = config.radius * 2;
+                this.colors = config.colors;
+                this.currentColorIndex = config.currentColorIndex;
+                this.color = this.colors[this.currentColorIndex]; // Set initial color
+            }
+
+            draw() {
+                ctx.beginPath();
+                let currentWidth = this.width;
+                let currentHeight = this.height;
+
+                if (this.isSquashing > 0) {
+                    const factor = 1 + (this.squashFactor - 1) * (1 - this.isSquashing / this.squashDuration);
+                    currentHeight *= factor;
+                    currentWidth /= factor;
+                } else if (this.dy < 0) {
+                    const factor = 1 + (this.stretchFactor - 1) * Math.min(1, -this.dy / this.jumpStrength);
+                    currentHeight *= factor;
+                    currentWidth /= factor;
+                }
+
+                ctx.ellipse(this.x, this.y, currentWidth / 2, currentHeight / 2, 0, 0, Math.PI * 2);
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+                ctx.shadowBlur = 15;
+                ctx.shadowOffsetX = 3;
+                ctx.shadowOffsetY = 3;
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.closePath();
+                ctx.shadowColor = 'transparent';
+                ctx.shadowBlur = 0;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 0;
+            }
+
+            update() {
+                this.dy += this.gravity;
+                this.x += this.dx;
+                this.y += this.dy;
+                this.width = this.radius * 2;
+                this.height = this.radius * 2;
+
+                if (this.x + this.radius > canvas.width || this.x - this.radius < 0) {
+                    this.dx = -this.dx;
+                }
+
+                if (this.y + this.radius > canvas.height) {
+                    this.dy = -this.dy * this.damping;
+                    this.y = canvas.height - this.radius;
+                    this.isSquashing = this.squashDuration;
+
+                    // --- NEW: SEQUENTIAL COLOR CHANGE ON IMPACT ---
+                    // Increment the index and loop back to 0 if it reaches the end of the array
+                    this.currentColorIndex = (this.currentColorIndex + 1) % this.colors.length;
+                    this.color = this.colors[this.currentColorIndex];
+
+                    // Trigger confetti burst with the new color
+                    for (let i = 0; i < confettiConfig.count; i++) {
+                        confettiParticles.push(new Confetti(this.x, this.y - this.radius, this.color));
+                    }
+                } else if (this.y - this.radius < 0) {
+                    this.dy = -this.dy * this.damping * 0.8;
+                    this.y = this.radius;
+                }
+
+                if (this.isSquashing > 0) {
+                    this.isSquashing--;
+                }
+                this.draw();
+            }
+
+            jump() {
+                this.dy = this.jumpStrength;
+            }
+        }
+
+        const myBall = new Ball(ballConfig);
+
+        window.addEventListener('click', () => {
+            myBall.jump();
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            ctx.fillStyle = 'rgba(0, 0, 0, 1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.font = textConfig.font;
+            ctx.fillStyle = textConfig.color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(textConfig.text, canvas.width / 2, canvas.height / 2);
+            myBall.update();
+            for (let i = confettiParticles.length - 1; i >= 0; i--) {
+                confettiParticles[i].update();
+                confettiParticles[i].draw();
+                if (confettiParticles[i].alpha <= 0) {
+                    confettiParticles.splice(i, 1);
+                }
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            ballConfig.x = canvas.width / 2;
+        });
+
+        animate();
+    </script>
+</body>
+</html>
